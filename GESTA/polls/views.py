@@ -21,6 +21,7 @@ from .models import (
     Observacion, Mensaje, DestinatarioMensaje, AlertaAcademica,
     Acudiente,
 )
+from .factories import UsuarioFactory
 from .serializers import (
     UsuarioSerializer, EstudiantesListaSerializer, EstudiantePerfilSerializer,
     EstudianteCondicionSerializer, DetalleAsistenciaEditarSerializer,
@@ -795,17 +796,22 @@ class EstudiantesCreateView(APIView):
         nombres = nombre.split(' ', 1)
         first_name = nombres[0]
         last_name = nombres[1] if len(nombres) > 1 else ''
-        usuario = Usuario.objects.create(username=nombre.replace(' ', '.').lower(), first_name=first_name, last_name=last_name, rol='estudiante')
         es_repitente = condicion == 'repitente'
         tiene_condicion_especial = condicion in ('repitente', 'inclusion')
-        estudiante = Estudiante.objects.create(
-            usuario=usuario,
-            curso=curso,
-            riesgo='bajo',
-            es_repitente=es_repitente,
-            tiene_condicion_especial=tiene_condicion_especial,
-            descripcion_condicion=condicion,
+        usuario = UsuarioFactory.crear(
+            rol='estudiante',
+            username=nombre.replace(' ', '.').lower(),
+            first_name=first_name,
+            last_name=last_name,
+            datos_perfil={
+                'curso': curso,
+                'riesgo': 'bajo',
+                'es_repitente': es_repitente,
+                'tiene_condicion_especial': tiene_condicion_especial,
+                'descripcion_condicion': condicion,
+            },
         )
+        estudiante = usuario.estudiante
         return Response({'id': estudiante.id, 'detail': 'Estudiante creado.'}, status=status.HTTP_201_CREATED)
 
 
