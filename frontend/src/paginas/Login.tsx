@@ -11,6 +11,7 @@ const ROLE_LABELS: Record<string, string> = {
   coordinador:  "Coordinador",
   acudiente:    "Acudiente",
   estudiante:   "Estudiante",
+  administrador: "Administrador",
 };
 
 /* ─── POPUP DE ERROR ─────────────────────────────────────────────── */

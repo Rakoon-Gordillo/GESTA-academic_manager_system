@@ -10,7 +10,14 @@ import { calificacionesAPI } from "../../services/api";
 import { useAuth } from "../../context/AuthContext";
 
 /* ─── TIPOS ──────────────────────────────────────────────────────── */
-interface Actividad { id: string; nombre: string; peso: number; publicada?: boolean }
+interface Actividad {
+  id: string;
+  nombre: string;
+  peso: number;
+  publicada?: boolean;
+  asignaturaId?: string;
+  periodoId?: string;
+}
 interface Estudiante { id: string; nombre: string; condicion?: string | null }
 interface CursoData {
   id: string;           // ← nuevo
@@ -107,6 +114,7 @@ function TablaCurso({ nombreCurso, cursoId, cursoData, onUpdate, isMobile }: {
   const notas = cursoData.notas as { [key: string]: { [key: string]: string } }; 
   const [mostrarModal, setMostrarModal] = useState(false);
   const [mensajePublicacion, setMensajePublicacion] = useState<{actId: string; nombre: string} | null>(null);
+  const [errorNotas, setErrorNotas] = useState<string | null>(null);
 
   const calcProm = (estId: string) => {
     if (actividades.length === 0) return null;
@@ -123,10 +131,27 @@ function TablaCurso({ nombreCurso, cursoId, cursoData, onUpdate, isMobile }: {
 
   const setNota = (estId: string, actId: string, val: string) => {
     if (val !== "" && (parseFloat(val) < 0 || parseFloat(val) > 5)) return;
+    const actividad = actividades.find(a => a.id === actId);
+    if (actividad?.asignaturaId && actividad.periodoId) {
+      const pesoTotal = actividades
+        .filter(a => a.asignaturaId === actividad.asignaturaId && a.periodoId === actividad.periodoId)
+        .reduce((total, a) => total + Math.round(a.peso * 100), 0);
+      if (pesoTotal !== 10000) {
+        setErrorNotas(
+          `No se pueden registrar notas: las ponderaciones de esta asignatura y periodo suman ${(pesoTotal / 100).toFixed(2)}%; deben sumar 100%.`
+        );
+        return;
+      }
+    }
+
+    setErrorNotas(null);
+    const notaAnterior = notas[estId]?.[actId] ?? "";
     onUpdate(nombreCurso, estId, actId, val);
-    // ✅ Persistir en backend
     calificacionesAPI.guardarNota(String(cursoId), String(estId), String(actId), val)
-      .catch(err => console.warn("Error guardando nota:", err));
+      .catch(err => {
+        setErrorNotas(err instanceof Error ? err.message : "No se pudo guardar la nota.");
+        onUpdate(nombreCurso, estId, actId, notaAnterior);
+      });
   };
 
   const agregarActividad = (act: { nombre: string; peso: number; tipo: string }) => {
@@ -139,6 +164,8 @@ function TablaCurso({ nombreCurso, cursoId, cursoData, onUpdate, isMobile }: {
           nombre: actCreada.nombre,
           peso: actCreada.peso,
           publicada: false,
+          asignaturaId: actCreada.asignatura_id,
+          periodoId: actCreada.periodo_id,
         });
       })
       .catch(err => {
@@ -201,6 +228,12 @@ function TablaCurso({ nombreCurso, cursoId, cursoData, onUpdate, isMobile }: {
           <div style={{ fontSize: 11, color: C.green, paddingLeft: 24 }}>
             Se notificó a los acudientes
           </div>
+        </div>
+      )}
+
+      {errorNotas && (
+        <div role="alert" style={{ padding: "10px 14px", background: C.redLight, color: C.red, borderBottom: `1px solid ${C.gray100}`, fontSize: 12 }}>
+          {errorNotas}
         </div>
       )}
 

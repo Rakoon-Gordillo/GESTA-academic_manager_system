@@ -10,6 +10,7 @@ const ROLES = [
   { id: "coordinador",  label: "Coordinador",  desc: "Dashboard y alertas generales",    emoji: "🗂️" },
   { id: "acudiente",    label: "Acudiente",    desc: "Seguimiento de tu estudiante",     emoji: "👨‍👧" },
   { id: "estudiante",   label: "Estudiante",   desc: "Consulta tus notas y asistencia",  emoji: "🎒" },
+  { id: "administrador", label: "Administrador", desc: "Gestión de usuarios y acudientes", emoji: "⚙️" },
 ];
 
 const FEATURES = [

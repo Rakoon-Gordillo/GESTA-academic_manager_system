@@ -9,6 +9,7 @@ class Usuario(AbstractUser):
         ('docente', 'Docente'),
         ('coordinador', 'Coordinador'),
         ('estudiante', 'Estudiante'),
+        ('administrador', 'Administrador'),
     ]
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     rol = models.CharField(max_length=20, choices=ROL_CHOICES)
@@ -98,9 +99,27 @@ class Asignatura(models.Model):
         return self.nombre
 
 
+class AnioLectivo(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    nombre = models.CharField(max_length=100, unique=True)
+    fecha_inicio = models.DateField()
+    fecha_fin = models.DateField()
+    activo = models.BooleanField(default=False)
+
+    def __str__(self):
+        return self.nombre
+
+
 class PeriodoAcademico(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     nombre = models.CharField(max_length=100)
+    anio_lectivo = models.ForeignKey(
+        AnioLectivo,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='periodos',
+    )
     fecha_inicio = models.DateField()
     fecha_fin = models.DateField()
     activo = models.BooleanField(default=False)

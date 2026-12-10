@@ -4,6 +4,7 @@ django-cors-headers==4.9.0
 djangorestframework==3.18.3
 djangorestframework_simplejwt==5.5.1
 Faker==40.69.0
+gunicorn==23.0.0
 packaging==26.3
 psycopg2-binary==2.9.13
 PyJWT==2.15.1

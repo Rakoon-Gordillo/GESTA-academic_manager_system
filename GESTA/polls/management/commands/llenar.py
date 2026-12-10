@@ -64,6 +64,14 @@ class Command(BaseCommand):
         self.fake = Faker('es_CO')
         self.fake.seed_instance(2026)
 
+        nombre, apellido = self._nombre_aleatorio()
+        self._obtener_usuario(
+            rol='administrador',
+            username='prueba_administrador',
+            first_name=nombre,
+            last_name=apellido,
+        )
+
         hoy = date.today()
         periodo = PeriodoAcademico.objects.filter(activo=True).first()
         if periodo is None:
@@ -197,10 +205,12 @@ class Command(BaseCommand):
         usuario.set_password(self.PASSWORD_PRUEBA)
         usuario.save(update_fields=[*datos_usuario.keys(), 'password'])
 
-        self.MODELOS_PERFIL[rol].objects.update_or_create(
-            usuario=usuario,
-            defaults=datos_perfil or {},
-        )
+        modelo_perfil = self.MODELOS_PERFIL.get(rol)
+        if modelo_perfil is not None:
+            modelo_perfil.objects.update_or_create(
+                usuario=usuario,
+                defaults=datos_perfil or {},
+            )
         return usuario
 
     def _crear_estudiantes(self, *, nivel, curso, cantidad):

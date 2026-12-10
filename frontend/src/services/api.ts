@@ -4,7 +4,7 @@
 // Reemplazar las URLs base y endpoints según la configuración del backend.
 // ═══════════════════════════════════════════════════════════════
 
-const API_BASE_URL = "http://localhost:8000/api";
+const API_BASE_URL = import.meta.env.VITE_API_URL || "/api";
 const ACCESS_TOKEN_KEY = "gesta_access_token";
 const REFRESH_TOKEN_KEY = "gesta_refresh_token";
 
@@ -85,9 +85,15 @@ async function request<T>(endpoint: string, options: RequestInit = {}, retry = t
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({ detail: response.statusText }));
-    throw new Error(error.detail || `Error ${response.status}`);
+    const detail = typeof error.detail === "string"
+      ? error.detail
+      : Object.entries(error)
+        .map(([field, messages]) => `${field}: ${Array.isArray(messages) ? messages.join(", ") : String(messages)}`)
+        .join("\n");
+    throw new Error(detail || `Error ${response.status}`);
   }
 
+  if (response.status === 204) return undefined as T;
   return response.json();
 }
 
@@ -149,13 +155,27 @@ export const docenteAPI = {
 
 export const asistenciaAPI = {
   getRegistroHoy: async (cursoId: string | number) => {
-    return request<Record<string, { abierto: boolean; estudiantes: any[] }>>(
+    return request<Record<string, {
+      abierto: boolean;
+      registrado: boolean;
+      estudiantes: Array<{
+        id: string;
+        nombre: string;
+        condicion: string | null;
+        estado: "presente" | "ausente" | "tardanza" | "justificado";
+        motivo: string | null;
+      }>;
+    }>>(
       `/asistencia/${buildQuery({ curso: cursoId, fecha: "hoy" })}`
     );
   },
   guardarRegistro: async (
     cursoId: string,
-    registros: Array<{ estudianteId: string; estado: string; motivo?: string }>,
+    registros: Array<{
+      estudianteId: string;
+      estado: "presente" | "ausente" | "tardanza" | "justificado";
+      motivo?: string;
+    }>,
     fecha?: string
   ) => {
     return request<any>("/asistencia/", {
@@ -203,6 +223,8 @@ export const calificacionesAPI = {
           nombre: a.nombre,
           peso: a.peso,
           publicada: a.publicada,
+          asignaturaId: a.asignatura_id,
+          periodoId: a.periodo_id,
         })),
         estudiantes: (c.estudiantes || []).map((e: any) => ({
           id: e.id,
@@ -439,6 +461,169 @@ export const acudienteAPI = {
   getDatosEstudiante: async (estudianteId: string) => {
     return request<any>(`/estudiantes/${estudianteId}/datos-acudiente/`);
   },
+};
+
+export interface AdministradorUsuario {
+  id: string;
+  username: string;
+  first_name: string;
+  last_name: string;
+  email: string;
+  rol: string;
+  is_active: boolean;
+  telefono?: string;
+  perfil_id: string | null;
+  curso_id: string | null;
+  curso_nombre: string | null;
+}
+
+export interface AdministradorVinculacion {
+  estudiante_id: string;
+  estudiante: string;
+  curso: string | null;
+  grado: string | null;
+  acudiente_id: string | null;
+  acudiente: string | null;
+}
+
+export interface AdministradorAnioLectivo {
+  id: string;
+  nombre: string;
+  fecha_inicio: string;
+  fecha_fin: string;
+  activo: boolean;
+}
+
+export interface AdministradorPeriodoAcademico {
+  id: string;
+  nombre: string;
+  anio_lectivo_id: string | null;
+  fecha_inicio: string;
+  fecha_fin: string;
+  activo: boolean;
+}
+
+export interface AdministradorGrado {
+  id: string;
+  nombre: string;
+  nivel: number;
+}
+
+export interface AdministradorCurso {
+  id: string;
+  nombre: string;
+  grado_id: string;
+  grado_nombre: string;
+  docente_titular_id: string | null;
+  docente_titular_nombre: string | null;
+}
+
+export interface AdministradorAsignatura {
+  id: string;
+  nombre: string;
+  curso_id: string;
+  docente_id: string | null;
+  docente_nombre: string | null;
+  curso_nombre: string;
+}
+
+export interface AdministradorImportacionCSV {
+  total: number;
+  validos: number;
+  puede_importar: boolean;
+  errores: Array<{ fila: number; campo: string; mensaje: string }>;
+}
+
+export const administradorAPI = {
+  getUsuarios: () => request<AdministradorUsuario[]>("/administracion/usuarios/"),
+  crearUsuario: (usuario: {
+    username: string;
+    first_name: string;
+    last_name: string;
+    email: string;
+    rol: string;
+    password: string;
+    telefono?: string;
+  }) => request<AdministradorUsuario>("/administracion/usuarios/", {
+    method: "POST",
+    body: JSON.stringify(usuario),
+  }),
+  actualizarUsuario: (id: string, usuario: Partial<{
+    username: string;
+    first_name: string;
+    last_name: string;
+    email: string;
+    rol: string;
+    is_active: boolean;
+    password: string;
+    telefono: string;
+  }>) => request<AdministradorUsuario>(`/administracion/usuarios/${id}/`, {
+    method: "PATCH",
+    body: JSON.stringify(usuario),
+  }),
+  getVinculaciones: () => request<AdministradorVinculacion[]>("/administracion/vinculaciones/"),
+  vincular: (estudiante_id: string, acudiente_id: string) => request<{ detail: string }>(
+    "/administracion/vinculaciones/",
+    {
+      method: "POST",
+      body: JSON.stringify({ estudiante_id, acudiente_id }),
+    }
+  ),
+  desvincular: (estudianteId: string) => request<void>(
+    `/administracion/vinculaciones/${estudianteId}/`,
+    { method: "DELETE" }
+  ),
+  getAniosLectivos: () => request<AdministradorAnioLectivo[]>("/administracion/academia/anios/"),
+  guardarAnioLectivo: (id: string | null, data: Omit<AdministradorAnioLectivo, "id">) =>
+    request<AdministradorAnioLectivo>(`/administracion/academia/anios/${id ? `${id}/` : ""}`, {
+      method: id ? "PATCH" : "POST",
+      body: JSON.stringify(data),
+    }),
+  getPeriodosAcademicos: () => request<AdministradorPeriodoAcademico[]>("/administracion/academia/periodos/"),
+  guardarPeriodoAcademico: (id: string | null, data: Omit<AdministradorPeriodoAcademico, "id">) =>
+    request<AdministradorPeriodoAcademico>(`/administracion/academia/periodos/${id ? `${id}/` : ""}`, {
+      method: id ? "PATCH" : "POST",
+      body: JSON.stringify(data),
+    }),
+  getGrados: () => request<AdministradorGrado[]>("/administracion/academia/grados/"),
+  guardarGrado: (id: string | null, data: Omit<AdministradorGrado, "id">) =>
+    request<AdministradorGrado>(`/administracion/academia/grados/${id ? `${id}/` : ""}`, {
+      method: id ? "PATCH" : "POST",
+      body: JSON.stringify(data),
+    }),
+  getCursosAcademicos: () => request<AdministradorCurso[]>("/administracion/academia/cursos/"),
+  guardarCursoAcademico: (id: string | null, data: {
+    nombre: string;
+    grado_id: string;
+    docente_titular_id: string | null;
+  }) => request<AdministradorCurso>(`/administracion/academia/cursos/${id ? `${id}/` : ""}`, {
+    method: id ? "PATCH" : "POST",
+    body: JSON.stringify(data),
+  }),
+  getAsignaturas: () => request<AdministradorAsignatura[]>("/administracion/academia/asignaturas/"),
+  guardarAsignatura: (id: string | null, data: {
+    nombre: string;
+    curso_id: string;
+    docente_id: string | null;
+  }) => request<AdministradorAsignatura>(`/administracion/academia/asignaturas/${id ? `${id}/` : ""}`, {
+    method: id ? "PATCH" : "POST",
+    body: JSON.stringify(data),
+  }),
+  matricular: (estudiante_id: string, curso_id: string) =>
+    request<{ detail: string }>("/administracion/matriculas/", {
+      method: "POST",
+      body: JSON.stringify({ estudiante_id, curso_id }),
+    }),
+  revisarImportacionCSV: (csv: string) =>
+    request<AdministradorImportacionCSV>("/administracion/importaciones/csv/", {
+      method: "POST",
+      body: JSON.stringify({ csv }),
+    }),
+  confirmarImportacionCSV: (csv: string) =>
+    request<{ creados: number }>("/administracion/importaciones/csv/", {
+      method: "POST",
+      body: JSON.stringify({ csv, confirmar: true }),
+    }),
 };
 
 export const estudianteAPI = {

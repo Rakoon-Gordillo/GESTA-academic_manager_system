@@ -1,8 +1,10 @@
 from rest_framework import serializers
+from django.contrib.auth.password_validation import validate_password
+from django.db import transaction
 from .models import (
-    Usuario, Grado, Curso, Estudiante, DetalleAsistencia,
+    Usuario, Acudiente, Coordinador, Docente, Grado, Curso, Estudiante, DetalleAsistencia,
     AlertaAcademica, Observacion, RegistroAsistencia,
-    PeriodoAcademico, Asignatura, Calificacion,
+    PeriodoAcademico, AnioLectivo, Asignatura, Calificacion,
     ActividadEvaluativa, Notificacion, Mensaje,
     DestinatarioMensaje,
 )
@@ -61,6 +63,137 @@ class UsuarioSerializer(serializers.ModelSerializer):
     def get_perfil_id(self, user):
         perfil = getattr(user, user.rol, None)
         return str(perfil.id) if perfil else None
+
+
+class AdministradorUsuarioSerializer(serializers.ModelSerializer):
+    password = serializers.CharField(write_only=True, required=False, allow_blank=False)
+    telefono = serializers.CharField(required=False, allow_blank=True)
+    perfil_id = serializers.SerializerMethodField()
+    curso_id = serializers.SerializerMethodField()
+    curso_nombre = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Usuario
+        fields = [
+            'id', 'username', 'first_name', 'last_name', 'email', 'rol',
+            'is_active', 'password', 'telefono', 'perfil_id', 'curso_id',
+            'curso_nombre',
+        ]
+        read_only_fields = ['id', 'perfil_id', 'curso_id', 'curso_nombre']
+
+    def validate_password(self, value):
+        validate_password(value, user=self.instance)
+        return value
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        acudiente = getattr(instance, 'acudiente', None)
+        data['telefono'] = acudiente.telefono if acudiente else ''
+        return data
+
+    def validate(self, attrs):
+        if self.instance is None and not attrs.get('password'):
+            raise serializers.ValidationError({'password': 'La contraseña es obligatoria.'})
+
+        rol = attrs.get('rol', self.instance.rol if self.instance else None)
+        telefono = attrs.get('telefono')
+        if rol == 'acudiente':
+            if self.instance and self.instance.rol == 'acudiente' and telefono is None:
+                telefono = self.instance.acudiente.telefono
+            if not telefono or not telefono.strip():
+                raise serializers.ValidationError({'telefono': 'El acudiente requiere un teléfono.'})
+
+        return attrs
+
+    def get_perfil_id(self, user):
+        perfil = getattr(user, user.rol, None)
+        return str(perfil.id) if perfil else None
+
+    def get_curso_id(self, user):
+        if user.rol == 'estudiante' and hasattr(user, 'estudiante') and user.estudiante.curso_id:
+            return str(user.estudiante.curso_id)
+        return None
+
+    def get_curso_nombre(self, user):
+        if user.rol == 'estudiante' and hasattr(user, 'estudiante') and user.estudiante.curso:
+            return user.estudiante.curso.nombre
+        return None
+
+    @transaction.atomic
+    def create(self, validated_data):
+        password = validated_data.pop('password')
+        telefono = validated_data.pop('telefono', '')
+        usuario = Usuario.objects.create_user(password=password, **validated_data)
+        self._crear_perfil(usuario, telefono)
+        return usuario
+
+    @transaction.atomic
+    def update(self, instance, validated_data):
+        password = validated_data.pop('password', None)
+        telefono = validated_data.pop('telefono', None)
+        rol_anterior = instance.rol
+        nuevo_rol = validated_data.get('rol', instance.rol)
+
+        if nuevo_rol != instance.rol:
+            self._validar_cambio_rol(instance)
+            self._eliminar_perfil(instance)
+
+        for field, value in validated_data.items():
+            setattr(instance, field, value)
+        if password:
+            instance.set_password(password)
+        instance.save()
+
+        if nuevo_rol != rol_anterior:
+            self._crear_perfil(instance, telefono or '')
+        elif nuevo_rol == 'acudiente' and telefono is not None:
+            instance.acudiente.telefono = telefono
+            instance.acudiente.save(update_fields=['telefono'])
+
+        return instance
+
+    @staticmethod
+    def _crear_perfil(usuario, telefono):
+        if usuario.rol == 'acudiente':
+            Acudiente.objects.create(usuario=usuario, telefono=telefono)
+        elif usuario.rol == 'docente':
+            Docente.objects.create(usuario=usuario)
+        elif usuario.rol == 'coordinador':
+            Coordinador.objects.create(usuario=usuario)
+        elif usuario.rol == 'estudiante':
+            Estudiante.objects.create(usuario=usuario)
+
+    @staticmethod
+    def _validar_cambio_rol(usuario):
+        if usuario.rol == 'acudiente' and usuario.acudiente.estudiantes.exists():
+            raise serializers.ValidationError({
+                'rol': 'Desvincula primero a los estudiantes de este acudiente.'
+            })
+        if usuario.rol == 'docente' and (
+            usuario.docente.asignaturas.exists() or usuario.docente.cursos_titular.exists()
+        ):
+            raise serializers.ValidationError({
+                'rol': 'No se puede cambiar el rol de un docente con carga académica asignada.'
+            })
+        if usuario.rol == 'estudiante':
+            estudiante = usuario.estudiante
+            if (
+                estudiante.curso_id
+                or estudiante.acudiente_id
+                or estudiante.calificaciones.exists()
+                or estudiante.asistencias.exists()
+                or estudiante.observaciones.exists()
+                or estudiante.alertas.exists()
+            ):
+                raise serializers.ValidationError({
+                    'rol': 'No se puede cambiar el rol de un estudiante con historial académico.'
+                })
+
+    @staticmethod
+    def _eliminar_perfil(usuario):
+        perfil = getattr(usuario, usuario.rol, None)
+        if perfil:
+            perfil.delete()
 
 
 # ─── DASHBOARD COORDINADOR ───────────────────────────────────────────────────
@@ -1605,4 +1738,206 @@ class ObservacionDocenteCrearSerializer(serializers.ModelSerializer):
         if validated_data.get('tipo') == 'logro':
             validated_data['es_positiva'] = True
         return super().create(validated_data)
+
+
+class AdministradorAnioLectivoSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = AnioLectivo
+        fields = ['id', 'nombre', 'fecha_inicio', 'fecha_fin', 'activo']
+        read_only_fields = ['id']
+
+    def validate(self, attrs):
+        fecha_inicio = attrs.get(
+            'fecha_inicio', self.instance.fecha_inicio if self.instance else None
+        )
+        fecha_fin = attrs.get(
+            'fecha_fin', self.instance.fecha_fin if self.instance else None
+        )
+        nombre = attrs.get('nombre', self.instance.nombre if self.instance else None)
+        if fecha_inicio and fecha_fin and fecha_inicio >= fecha_fin:
+            raise serializers.ValidationError({
+                'fecha_fin': 'Debe ser posterior a la fecha de inicio.'
+            })
+        if nombre and AnioLectivo.objects.filter(
+            nombre__iexact=nombre
+        ).exclude(pk=self.instance.pk if self.instance else None).exists():
+            raise serializers.ValidationError({
+                'nombre': 'Ya existe un año lectivo con este nombre.'
+            })
+        return attrs
+
+    @transaction.atomic
+    def create(self, validated_data):
+        activo = validated_data.get('activo', False)
+        if activo:
+            AnioLectivo.objects.update(activo=False)
+            PeriodoAcademico.objects.update(activo=False)
+        return super().create(validated_data)
+
+    @transaction.atomic
+    def update(self, instance, validated_data):
+        activo = validated_data.get('activo', instance.activo)
+        if activo:
+            AnioLectivo.objects.exclude(pk=instance.pk).update(activo=False)
+            PeriodoAcademico.objects.update(activo=False)
+        elif instance.activo:
+            PeriodoAcademico.objects.filter(anio_lectivo=instance).update(activo=False)
+        return super().update(instance, validated_data)
+
+
+class AdministradorPeriodoAcademicoSerializer(serializers.ModelSerializer):
+    anio_lectivo_id = serializers.PrimaryKeyRelatedField(
+        source='anio_lectivo',
+        queryset=AnioLectivo.objects.all(),
+        required=False,
+        allow_null=True,
+    )
+
+    class Meta:
+        model = PeriodoAcademico
+        fields = [
+            'id', 'nombre', 'anio_lectivo_id', 'fecha_inicio', 'fecha_fin', 'activo',
+        ]
+        read_only_fields = ['id']
+
+    def validate(self, attrs):
+        inicio = attrs.get(
+            'fecha_inicio', self.instance.fecha_inicio if self.instance else None
+        )
+        fin = attrs.get(
+            'fecha_fin', self.instance.fecha_fin if self.instance else None
+        )
+        anio = attrs.get(
+            'anio_lectivo', self.instance.anio_lectivo if self.instance else None
+        )
+        if self.instance is None and not anio:
+            raise serializers.ValidationError({
+                'anio_lectivo_id': 'Selecciona el año lectivo del periodo.'
+            })
+        if inicio and fin and inicio >= fin:
+            raise serializers.ValidationError({
+                'fecha_fin': 'Debe ser posterior a la fecha de inicio.'
+            })
+        if anio and inicio and fin and (
+            inicio < anio.fecha_inicio or fin > anio.fecha_fin
+        ):
+            raise serializers.ValidationError({
+                'fecha_inicio': 'El periodo debe estar dentro de las fechas del año lectivo.'
+            })
+        return attrs
+
+    @transaction.atomic
+    def create(self, validated_data):
+        activo = validated_data.get('activo', False)
+        anio = validated_data.get('anio_lectivo')
+        if activo:
+            PeriodoAcademico.objects.update(activo=False)
+            AnioLectivo.objects.exclude(pk=anio.pk).update(activo=False)
+            anio.activo = True
+            anio.save(update_fields=['activo'])
+        return super().create(validated_data)
+
+    @transaction.atomic
+    def update(self, instance, validated_data):
+        activo = validated_data.get('activo', instance.activo)
+        anio = validated_data.get('anio_lectivo', instance.anio_lectivo)
+        if activo:
+            PeriodoAcademico.objects.exclude(pk=instance.pk).update(activo=False)
+            AnioLectivo.objects.exclude(pk=anio.pk).update(activo=False)
+            anio.activo = True
+            anio.save(update_fields=['activo'])
+        return super().update(instance, validated_data)
+
+
+class AdministradorGradoSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Grado
+        fields = ['id', 'nombre', 'nivel']
+        read_only_fields = ['id']
+
+    def validate_nombre(self, value):
+        if Grado.objects.filter(nombre__iexact=value).exclude(
+            pk=self.instance.pk if self.instance else None
+        ).exists():
+            raise serializers.ValidationError('Ya existe un grado con este nombre.')
+        return value
+
+
+class AdministradorCursoSerializer(serializers.ModelSerializer):
+    grado_id = serializers.PrimaryKeyRelatedField(
+        source='grado', queryset=Grado.objects.all()
+    )
+    docente_titular_id = serializers.PrimaryKeyRelatedField(
+        source='docente_titular',
+        queryset=Docente.objects.select_related('usuario').all(),
+        required=False,
+        allow_null=True,
+    )
+    docente_titular_nombre = serializers.SerializerMethodField()
+    grado_nombre = serializers.CharField(source='grado.nombre', read_only=True)
+
+    class Meta:
+        model = Curso
+        fields = [
+            'id', 'nombre', 'grado_id', 'docente_titular_id',
+            'docente_titular_nombre', 'grado_nombre',
+        ]
+        read_only_fields = ['id', 'docente_titular_nombre', 'grado_nombre']
+
+    def get_docente_titular_nombre(self, obj):
+        if not obj.docente_titular:
+            return None
+        return obj.docente_titular.usuario.get_full_name() or obj.docente_titular.usuario.username
+
+    def validate(self, attrs):
+        nombre = attrs.get('nombre', self.instance.nombre if self.instance else '')
+        grado = attrs.get('grado', self.instance.grado if self.instance else None)
+        if grado and Curso.objects.filter(
+            grado=grado, nombre__iexact=nombre
+        ).exclude(pk=self.instance.pk if self.instance else None).exists():
+            raise serializers.ValidationError({
+                'nombre': 'Ya existe ese grupo dentro del grado seleccionado.'
+            })
+        return attrs
+
+
+class AdministradorAsignaturaSerializer(serializers.ModelSerializer):
+    curso_id = serializers.PrimaryKeyRelatedField(
+        source='curso', queryset=Curso.objects.all()
+    )
+    docente_id = serializers.PrimaryKeyRelatedField(
+        source='docente',
+        queryset=Docente.objects.select_related('usuario').all(),
+        required=False,
+        allow_null=True,
+    )
+    docente_nombre = serializers.SerializerMethodField()
+    curso_nombre = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Asignatura
+        fields = [
+            'id', 'nombre', 'curso_id', 'docente_id', 'docente_nombre',
+            'curso_nombre',
+        ]
+        read_only_fields = ['id', 'docente_nombre', 'curso_nombre']
+
+    def get_docente_nombre(self, obj):
+        if not obj.docente:
+            return None
+        return obj.docente.usuario.get_full_name() or obj.docente.usuario.username
+
+    def get_curso_nombre(self, obj):
+        return f'{obj.curso.grado.nombre} - {obj.curso.nombre}'
+
+    def validate(self, attrs):
+        nombre = attrs.get('nombre', self.instance.nombre if self.instance else '')
+        curso = attrs.get('curso', self.instance.curso if self.instance else None)
+        if curso and Asignatura.objects.filter(
+            curso=curso, nombre__iexact=nombre
+        ).exclude(pk=self.instance.pk if self.instance else None).exists():
+            raise serializers.ValidationError({
+                'nombre': 'Ya existe esta asignatura dentro del curso seleccionado.'
+            })
+        return attrs
 

@@ -10,12 +10,39 @@ import { useGESTA } from "../../context/GESTAContext";
 import { asistenciaAPI, mensajesAPI, docenteAPI } from "../../services/api";
 
 /* ─── TIPOS ──────────────────────────────────────────────────────── */
+type EstadoAsistencia = "presente" | "ausente" | "tardanza" | "justificado";
+type FiltroAsistencia = "todos" | EstadoAsistencia;
+
+const OPCIONES_ESTADO: Array<{
+  valor: EstadoAsistencia;
+  etiqueta: string;
+  abreviatura: string;
+}> = [
+  { valor: "presente", etiqueta: "Presente", abreviatura: "P" },
+  { valor: "ausente", etiqueta: "Ausente", abreviatura: "A" },
+  { valor: "tardanza", etiqueta: "Tardanza", abreviatura: "T" },
+  { valor: "justificado", etiqueta: "Justificado", abreviatura: "J" },
+];
+
+const ESTILO_ESTADO: Record<EstadoAsistencia, { bg: string; color: string; border: string }> = {
+  presente: { bg: C.greenLight, color: C.green, border: "#86efac" },
+  ausente: { bg: C.redLight, color: C.red, border: "#fca5a5" },
+  tardanza: { bg: "#fef3c7", color: "#92400e", border: "#fcd34d" },
+  justificado: { bg: "#ede9fe", color: "#5b21b6", border: "#c4b5fd" },
+};
+
+const esEstadoAsistencia = (estado: string | null | undefined): estado is EstadoAsistencia =>
+  OPCIONES_ESTADO.some(opcion => opcion.valor === estado);
+
 interface EstudianteAsistencia {
-  id: number;
+  id: string;
   nombre: string;
   condicion: string | null;
+  estado?: EstadoAsistencia;
+  motivo?: string | null;
 }
 interface CursoAsistencia {
+  id: string;
   abierto: boolean;
   estudiantes: EstudianteAsistencia[];
 }
@@ -42,27 +69,38 @@ function BadgeCondicion({ tipo }: { tipo: string | null }) {
   );
 }
 
-/* ─── BOTÓN P/A ──────────────────────────────────────────────────── */
-function BtnEstado({ actual, valor, onClick, isMobile }: { actual: string; valor: string; onClick: () => void; isMobile: boolean }) {
-  const map: Record<string, { activo: { bg: string; color: string; border: string }; label: string; full: string }> = {
-    P: { activo: { bg: C.greenLight, color: C.green, border: "#86efac" }, label: "P", full: "Presente" },
-    A: { activo: { bg: C.redLight,   color: C.red,   border: "#fca5a5" }, label: "A", full: "Ausente" },
-  };
-  const s = map[valor];
+/* ─── BOTONES DE ESTADO ──────────────────────────────────────────── */
+function BtnEstado({ actual, valor, onClick, isMobile, disabled = false }: {
+  actual: EstadoAsistencia;
+  valor: EstadoAsistencia;
+  onClick: () => void;
+  isMobile: boolean;
+  disabled?: boolean;
+}) {
+  const estilo = ESTILO_ESTADO[valor];
+  const opcion = OPCIONES_ESTADO.find(opcion => opcion.valor === valor);
+  const etiqueta = opcion?.etiqueta ?? valor;
   const isActivo = actual === valor;
   return (
-    <button onClick={onClick} style={{
-      padding: isMobile ? "8px 0" : "4px 12px",
-      borderRadius: 6, fontSize: isMobile ? 13 : 11,
-      cursor: "pointer", fontWeight: 700,
-      border: isActivo ? `1.5px solid ${s.activo.border}` : `1px solid ${C.gray200}`,
-      background: isActivo ? s.activo.bg : C.white,
-      color: isActivo ? s.activo.color : C.gray400,
-      flex: isMobile ? 1 : "none",
-      minWidth: isMobile ? 0 : 36,
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={etiqueta}
+      aria-pressed={isActivo}
+      style={{
+      padding: isMobile ? "8px 6px" : "4px 10px",
+      borderRadius: 6, fontSize: 11,
+      cursor: disabled ? "not-allowed" : "pointer", fontWeight: 700,
+      border: isActivo ? `1.5px solid ${estilo.border}` : `1px solid ${C.gray200}`,
+      background: isActivo ? estilo.bg : C.white,
+      color: isActivo ? estilo.color : C.gray500,
+      flex: isMobile ? "1 1 40%" : "none",
+      minWidth: isMobile ? 72 : 0,
+      opacity: disabled ? 0.6 : 1,
       fontFamily: "inherit",
     }}>
-      {isMobile ? s.full : s.label}
+      {isMobile ? etiqueta : opcion?.abreviatura ?? etiqueta}
     </button>
   );
 }
@@ -96,24 +134,23 @@ function ModalConfirmar({ curso, ausentes, onConfirm, onClose }: { curso: string
 }
 
 /* ─── STATS BAR ──────────────────────────────────────────────────── */
-function StatsBar({ presentes, total, filtro, setFiltro, isMobile }: {
-  presentes: number; total: number;
-  filtro: string; setFiltro: (v: string) => void;
+function StatsBar({ conteos, total, filtro, setFiltro, isMobile }: {
+  conteos: Record<EstadoAsistencia, number>;
+  total: number;
+  filtro: FiltroAsistencia;
+  setFiltro: (v: FiltroAsistencia) => void;
   isMobile: boolean;
 }) {
-  const ausentes = total - presentes;
+  const presentes = conteos.presente + conteos.tardanza + conteos.justificado;
   const pct = total > 0 ? Math.round((presentes / total) * 100) : 0;
   const barColor = pct >= 90 ? "#16a34a" : pct >= 75 ? "#d97706" : C.red;
 
   return (
     <div style={{ display: "flex", alignItems: "center", gap: isMobile ? 12 : 20, flexWrap: "wrap" }}>
-      {[
-        { label: "Presentes", val: presentes, color: C.green },
-        { label: "Ausentes",  val: ausentes,  color: C.red },
-      ].map(s => (
-        <div key={s.label} style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          <span style={{ fontSize: 18, fontWeight: 700, color: s.color }}>{s.val}</span>
-          <span style={{ fontSize: 12, color: C.gray500 }}>{s.label}</span>
+      {OPCIONES_ESTADO.map(opcion => (
+        <div key={opcion.valor} style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <span style={{ fontSize: 18, fontWeight: 700, color: ESTILO_ESTADO[opcion.valor].color }}>{conteos[opcion.valor]}</span>
+          <span style={{ fontSize: 12, color: C.gray500 }}>{opcion.etiqueta}</span>
         </div>
       ))}
       <div style={{ flex: 1, minWidth: 100 }}>
@@ -126,9 +163,9 @@ function StatsBar({ presentes, total, filtro, setFiltro, isMobile }: {
         </div>
       </div>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-        {[{ v: "todos", label: "Todos" }, { v: "P", label: "Presentes" }, { v: "A", label: "Ausentes" }].map(f => (
-          <button key={f.v} onClick={() => setFiltro(f.v)} style={{ padding: "4px 8px", borderRadius: 6, border: `1px solid ${filtro === f.v ? C.blue : C.gray200}`, background: filtro === f.v ? C.blueLight : C.white, color: filtro === f.v ? C.blue : C.gray500, fontSize: 11, cursor: "pointer", fontWeight: filtro === f.v ? 600 : 400, fontFamily: "inherit" }}>
-            {f.label}
+        {[{ valor: "todos" as const, etiqueta: "Todos" }, ...OPCIONES_ESTADO.map(opcion => ({ valor: opcion.valor, etiqueta: opcion.etiqueta }))].map(opcion => (
+          <button key={opcion.valor} onClick={() => setFiltro(opcion.valor)} style={{ padding: "4px 8px", borderRadius: 6, border: `1px solid ${filtro === opcion.valor ? C.blue : C.gray200}`, background: filtro === opcion.valor ? C.blueLight : C.white, color: filtro === opcion.valor ? C.blue : C.gray500, fontSize: 11, cursor: "pointer", fontWeight: filtro === opcion.valor ? 600 : 400, fontFamily: "inherit" }}>
+            {opcion.etiqueta}
           </button>
         ))}
       </div>
@@ -138,20 +175,23 @@ function StatsBar({ presentes, total, filtro, setFiltro, isMobile }: {
 
 /* ─── CONTENIDO CURSO ────────────────────────────────────────────── */
 function ContenidoCurso({ cursoId, nombreCurso, data, isMobile, onError, onSuccess }: {
-  cursoId: number;
+  cursoId: string;
   nombreCurso: string;
   data: CursoAsistencia;
   isMobile: boolean;
   onError: (msg: string) => void;
   onSuccess: (msg: string) => void;
 }) {
-  const [estados, setEstados] = useState<Record<number, string>>(() => {
-    const init: Record<number, string> = {};
+  const [estados, setEstados] = useState<Record<string, EstadoAsistencia>>(() => {
+    const init: Record<string, EstadoAsistencia> = {};
     data.estudiantes.forEach(e => {
-      // el backend devuelve 'presente' o 'ausente', el frontend usa 'P' o 'A'
-      const estadoBackend = (e as any).estado;
-      init[e.id] = estadoBackend === "ausente" ? "A" : "P";
+      init[e.id] = esEstadoAsistencia(e.estado) ? e.estado : "presente";
     });
+    return init;
+  });
+  const [motivos, setMotivos] = useState<Record<string, string>>(() => {
+    const init: Record<string, string> = {};
+    data.estudiantes.forEach(e => { init[e.id] = e.motivo ?? ""; });
     return init;
   });
   const [guardado, setGuardado] = useState(() =>
@@ -159,34 +199,48 @@ function ContenidoCurso({ cursoId, nombreCurso, data, isMobile, onError, onSucce
   );
   const [cargando, setCargando] = useState(false);
   const [modal,    setModal]    = useState(false);
-  const [filtro,   setFiltro]   = useState("todos");
+  const [filtro,   setFiltro]   = useState<FiltroAsistencia>("todos");
   const [guardando, setGuardando] = useState(false); // ← nuevo: estado de carga
 
-  const setEstado   = (id: number, val: string) => { if (!guardado) setEstados(prev => ({ ...prev, [id]: val })); };
-  const marcarTodos = (val: string) => {
+  const setEstado = (id: string, val: EstadoAsistencia) => {
+    if (!guardado) setEstados(prev => ({ ...prev, [id]: val }));
+  };
+  const marcarTodos = (val: EstadoAsistencia) => {
     if (guardado) return;
-    const nuevo: Record<number, string> = {};
+    const nuevo: Record<string, EstadoAsistencia> = {};
     data.estudiantes.forEach(e => { nuevo[e.id] = val; });
     setEstados(nuevo);
   };
 
-  const presentes  = Object.values(estados).filter(v => v === "P").length;
-  const ausentes   = Object.values(estados).filter(v => v === "A").length;
+  const conteos = OPCIONES_ESTADO.reduce((resultado, opcion) => {
+    resultado[opcion.valor] = Object.values(estados).filter(estado => estado === opcion.valor).length;
+    return resultado;
+  }, {} as Record<EstadoAsistencia, number>);
+  const ausentes = conteos.ausente;
   const filtrados  = data.estudiantes.filter(e => filtro === "todos" || estados[e.id] === filtro);
 
   const guardarRegistro = async () => {
+    const estudianteSinMotivo = data.estudiantes.find(
+      estudiante => estados[estudiante.id] === "justificado" && !motivos[estudiante.id]?.trim()
+    );
+    if (estudianteSinMotivo) {
+      onError(`Indica el motivo de justificación para ${estudianteSinMotivo.nombre}.`);
+      return;
+    }
+
     setCargando(true);
     try {
       const registros = Object.entries(estados).map(([estudianteId, estado]) => ({
         estudianteId,
-        estado: estado === "P" ? "presente" : "ausente",
+        estado,
+        ...(estado === "justificado" ? { motivo: motivos[estudianteId].trim() } : {}),
       }));
 
       await asistenciaAPI.guardarRegistro(String(cursoId), registros);
       
       // Enviar notificaciones a acudientes de estudiantes ausentes
       const estudiantesAusentes = Object.entries(estados)
-        .filter(([_, estado]) => estado === "A")
+        .filter(([, estado]) => estado === "ausente")
         .map(([estudianteId]) => {
           const est = data.estudiantes.find(e => String(e.id) === estudianteId);
           return est;
@@ -221,10 +275,10 @@ function ContenidoCurso({ cursoId, nombreCurso, data, isMobile, onError, onSucce
     return (
       <div style={{ borderTop: `1px solid ${C.gray100}` }}>
         <div style={{ padding: "12px 14px", borderBottom: `1px solid ${C.gray100}` }}>
-          <StatsBar presentes={presentes} total={data.estudiantes.length} filtro={filtro} setFiltro={setFiltro} isMobile={true} />
+          <StatsBar conteos={conteos} total={data.estudiantes.length} filtro={filtro} setFiltro={setFiltro} isMobile={true} />
           {!guardado ? (
             <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
-              <button onClick={() => marcarTodos("P")} disabled={cargando} style={{ flex: 1, padding: "8px", borderRadius: 8, border: `1px solid ${C.gray200}`, background: C.greenLight, color: C.green, fontSize: 12, cursor: cargando ? "not-allowed" : "pointer", fontWeight: 600, fontFamily: "inherit", opacity: cargando ? 0.6 : 1 }}>
+              <button onClick={() => marcarTodos("presente")} disabled={cargando} style={{ flex: 1, padding: "8px", borderRadius: 8, border: `1px solid ${C.gray200}`, background: C.greenLight, color: C.green, fontSize: 12, cursor: cargando ? "not-allowed" : "pointer", fontWeight: 600, fontFamily: "inherit", opacity: cargando ? 0.6 : 1 }}>
                 Todos presentes
               </button>
               <button onClick={() => setModal(true)} disabled={cargando} style={{ flex: 1, padding: "8px", borderRadius: 8, border: "none", background: C.blue, color: C.white, fontSize: 12, cursor: cargando ? "not-allowed" : "pointer", fontWeight: 600, fontFamily: "inherit", opacity: cargando ? 0.6 : 1 }}>
@@ -249,16 +303,34 @@ function ContenidoCurso({ cursoId, nombreCurso, data, isMobile, onError, onSucce
                   <span style={{ fontSize: 13, fontWeight: 500, color: C.gray800 }}>{est.nombre}</span>
                   <BadgeCondicion tipo={est.condicion} />
                 </div>
-                <span style={{ fontSize: 11, color: estados[est.id] === "P" ? C.green : C.red }}>
-                  {estados[est.id] === "P" ? "Presente" : "Ausente"}
+                <span style={{ fontSize: 11, color: ESTILO_ESTADO[estados[est.id]].color }}>
+                  {OPCIONES_ESTADO.find(opcion => opcion.valor === estados[est.id])?.etiqueta}
                 </span>
               </div>
             </div>
-            <div style={{ display: "flex", gap: 8 }}>
-              {["P", "A"].map(v => (
-                <BtnEstado key={v} actual={estados[est.id]} valor={v} onClick={() => setEstado(est.id, v)} isMobile={true} />
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {OPCIONES_ESTADO.map(opcion => (
+                <BtnEstado
+                  key={opcion.valor}
+                  actual={estados[est.id]}
+                  valor={opcion.valor}
+                  onClick={() => setEstado(est.id, opcion.valor)}
+                  isMobile={true}
+                  disabled={guardado || cargando}
+                />
               ))}
             </div>
+            {estados[est.id] === "justificado" && (
+              <input
+                type="text"
+                aria-label={`Motivo de justificación para ${est.nombre}`}
+                placeholder="Motivo de justificación"
+                value={motivos[est.id] ?? ""}
+                onChange={e => setMotivos(prev => ({ ...prev, [est.id]: e.target.value }))}
+                disabled={guardado || cargando}
+                style={{ ...S.input, width: "100%", marginTop: 8, padding: "8px 10px", fontSize: 12 }}
+              />
+            )}
           </div>
         ))}
         {modal && <ModalConfirmar curso={nombreCurso} ausentes={ausentes} onConfirm={guardarRegistro} onClose={() => !cargando && setModal(false)} />}
@@ -271,15 +343,15 @@ function ContenidoCurso({ cursoId, nombreCurso, data, isMobile, onError, onSucce
     <div style={{ borderTop: `1px solid ${C.gray100}` }}>
       <div style={{ padding: "12px 20px", borderBottom: `1px solid ${C.gray100}`, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 }}>
         <div style={{ flex: 1 }}>
-          <StatsBar presentes={presentes} total={data.estudiantes.length} filtro={filtro} setFiltro={setFiltro} isMobile={false} />
+          <StatsBar conteos={conteos} total={data.estudiantes.length} filtro={filtro} setFiltro={setFiltro} isMobile={false} />
         </div>
         <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
           {guardado ? (
             <span style={{ fontSize: 12, background: C.greenLight, color: C.green, padding: "5px 14px", borderRadius: 20, fontWeight: 600 }}>✓ Registro guardado</span>
           ) : (
             <>
-              <button onClick={() => marcarTodos("P")} disabled={cargando} style={{ ...S.btnSm, opacity: cargando ? 0.6 : 1, cursor: cargando ? "not-allowed" : "pointer" }}>Todos presentes</button>
-              <button onClick={() => marcarTodos("A")} disabled={cargando} style={{ ...S.btnSm, opacity: cargando ? 0.6 : 1, cursor: cargando ? "not-allowed" : "pointer" }}>Todos ausentes</button>
+              <button onClick={() => marcarTodos("presente")} disabled={cargando} style={{ ...S.btnSm, opacity: cargando ? 0.6 : 1, cursor: cargando ? "not-allowed" : "pointer" }}>Todos presentes</button>
+              <button onClick={() => marcarTodos("ausente")} disabled={cargando} style={{ ...S.btnSm, opacity: cargando ? 0.6 : 1, cursor: cargando ? "not-allowed" : "pointer" }}>Todos ausentes</button>
               <button onClick={() => setModal(true)} disabled={cargando} style={{ ...S.btnPrimary, opacity: cargando ? 0.6 : 1, cursor: cargando ? "not-allowed" : "pointer" }}>{cargando ? "Guardando..." : "Guardar registro"}</button>
             </>
           )}
@@ -308,15 +380,34 @@ function ContenidoCurso({ cursoId, nombreCurso, data, isMobile, onError, onSucce
                 </div>
               </td>
               <td style={S.td}>
-                <div style={{ display: "flex", gap: 6 }}>
-                  {["P", "A"].map(v => (
-                    <BtnEstado key={v} actual={estados[est.id]} valor={v} onClick={() => setEstado(est.id, v)} isMobile={false} />
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  {OPCIONES_ESTADO.map(opcion => (
+                    <BtnEstado
+                      key={opcion.valor}
+                      actual={estados[est.id]}
+                      valor={opcion.valor}
+                      onClick={() => setEstado(est.id, opcion.valor)}
+                      isMobile={false}
+                      disabled={guardado || cargando}
+                    />
                   ))}
                 </div>
+                {estados[est.id] === "justificado" && (
+                  <input
+                    type="text"
+                    aria-label={`Motivo de justificación para ${est.nombre}`}
+                    placeholder="Motivo de justificación"
+                    value={motivos[est.id] ?? ""}
+                    onChange={e => setMotivos(prev => ({ ...prev, [est.id]: e.target.value }))}
+                    disabled={guardado || cargando}
+                    style={{ ...S.input, width: 180, marginTop: 8, padding: "6px 8px", fontSize: 12 }}
+                  />
+                )}
               </td>
               <td style={S.td}>
-                <span style={{ fontSize: 12, fontWeight: 600, color: estados[est.id] === "P" ? C.green : C.red }}>
-                  {estados[est.id] === "P" ? "Presente" : "Ausente — Se notificará al acudiente"}
+                <span style={{ fontSize: 12, fontWeight: 600, color: ESTILO_ESTADO[estados[est.id]].color }}>
+                  {OPCIONES_ESTADO.find(opcion => opcion.valor === estados[est.id])?.etiqueta}
+                  {estados[est.id] === "ausente" && " — Se notificará al acudiente"}
                 </span>
               </td>
             </tr>
@@ -330,7 +421,7 @@ function ContenidoCurso({ cursoId, nombreCurso, data, isMobile, onError, onSucce
 
 /* ─── ACORDEÓN CURSO ─────────────────────────────────────────────── */
 function AcordeonCurso({ cursoId, nombre, data, onToggle, isMobile, onError, onSuccess }: {
-  cursoId: number;
+  cursoId: string;
   nombre: string;
   data: CursoAsistencia;
   onToggle: () => void;
@@ -466,7 +557,7 @@ export default function RegistroAsistencia() {
         if (!cursosData || cursosData.length === 0) return;
 
         // ✅ Cargamos asistencia de hoy para cada curso
-        const cursosAsistencia: Record<string, CursoAsistencia & { id: number }> = {};
+        const cursosAsistencia: Record<string, CursoAsistencia> = {};
         for (const curso of cursosData) {
           try {
             const data = await asistenciaAPI.getRegistroHoy(curso.id);
@@ -474,14 +565,14 @@ export default function RegistroAsistencia() {
             const entry = data[curso.nombre];
             if (entry) {
               cursosAsistencia[curso.nombre] = {
-                id: curso.id,
+                id: String(curso.id),
                 abierto: false,
                 estudiantes: entry.estudiantes || [],
               };
             }
           } catch {
             cursosAsistencia[curso.nombre] = {
-              id: curso.id,
+              id: String(curso.id),
               abierto: false,
               estudiantes: curso.estudiantes || [],
             };
@@ -574,7 +665,7 @@ export default function RegistroAsistencia() {
               {Object.entries(cursos).map(([nombre, data]) => (
                 <AcordeonCurso
                   key={nombre}
-                  cursoId={(data as any).id}
+                  cursoId={data.id}
                   nombre={nombre}
                   data={data}
                   onToggle={() => toggleCurso(nombre)}

@@ -9,6 +9,15 @@ urlpatterns = [
     path('auth/token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
     path('auth/me/', views.CurrentUserView.as_view(), name='current_user'),
 
+    path('administracion/usuarios/', views.AdministradorUsuariosView.as_view(), name='administracion-usuarios'),
+    path('administracion/usuarios/<uuid:pk>/', views.AdministradorUsuarioDetalleView.as_view(), name='administracion-usuario-detalle'),
+    path('administracion/vinculaciones/', views.AdministradorVinculacionesView.as_view(), name='administracion-vinculaciones'),
+    path('administracion/vinculaciones/<uuid:estudiante_id>/', views.AdministradorDesvincularView.as_view(), name='administracion-desvincular'),
+    path('administracion/academia/<str:tipo>/', views.AdministradorCatalogoView.as_view(), name='administracion-academia'),
+    path('administracion/academia/<str:tipo>/<uuid:pk>/', views.AdministradorCatalogoDetalleView.as_view(), name='administracion-academia-detalle'),
+    path('administracion/matriculas/', views.AdministradorMatriculaView.as_view(), name='administracion-matriculas'),
+    path('administracion/importaciones/csv/', views.AdministradorImportacionCSVView.as_view(), name='administracion-importaciones-csv'),
+
     path('coordinador/dashboard/', views.DashboardCoordinadorView.as_view(), name='coordinador-dashboard'),
     path('coordinador/estado-grados/', views.CoordinadorEstadoGradosView.as_view(), name='coordinador-estado-grados'),
     path('coordinador/observador/', views.ObservadorCoordinadorView.as_view(), name='coordinador-observador'),
