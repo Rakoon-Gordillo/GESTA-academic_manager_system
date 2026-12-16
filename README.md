@@ -57,19 +57,7 @@ La carga de prueba es opcional; usa el comando idempotente
 una base con datos reales. Antes de exponer el servicio fuera de un entorno
 local, configura credenciales seguras en Django y PostgreSQL.
 
-Las cuentas relacionadas para probar el mismo curso (`6°A - Prueba`) son:
 
-| Rol | Usuario |
-| --- | --- |
-| Administrador | `prueba_administrador` |
-| Coordinador | `prueba_coordinador` |
-| Docente titular y de Español | `prueba_docente_espanol` |
-| Estudiante | `prueba_estudiante_6_01` |
-| Acudiente de ese estudiante | `prueba_acudiente_6_01` |
-
-Todas usan la contraseña `Prueba123!`. El estudiante está matriculado en ese
-curso, vinculado al acudiente indicado y tiene como docente titular al docente
-de Español. Son credenciales únicamente para desarrollo y pruebas.
 
 ## Ejecutar en desarrollo
 
