@@ -70,7 +70,7 @@ services:
     depends_on:
       backend:
         condition: service_healthy
-    command: ["python", "manage.py", "llenar"]
+    # command: ["python", "manage.py", "llenar"]
 
 volumes:
   volpostgres:

@@ -1,4 +1,20 @@
-# Proyecto-Final---Ingesoft-II-GESTA-
+# GESTA — Sistema de gestión académica
+
+GESTA es una aplicación web para apoyar la gestión académica de una institución educativa. Reúne funciones para administrar usuarios, cursos y asignaturas, y para gestionar procesos como asistencia, calificaciones, observaciones, mensajería y seguimiento académico. El sistema cuenta con un frontend en React y TypeScript y una API desarrollada con Django REST Framework.
+
+## Equipo del proyecto
+
+- Integrante 1: Juan Felipe Pastrana Ramirez
+- Integrante 2: Nathalia Diaz
+- Integrante 3: Juan Sebastian Gordillo
+
+
+## Repositorio de referencia
+
+Este proyecto se basó en el siguiente repositorio:
+
+- **Repositorio:** Gesta Django
+- **URL:** https://github.com/Lemiusu/GESTA-DJANGO
 
 ## Ejecutar todo con Docker
 
@@ -159,13 +175,7 @@ criterio adicional se cuenta como una HU nueva.
   por ejemplo, responder mensajes no está conectado y parte de las
   notificaciones se envía por rol, no según la relación estudiante-acudiente.
 
-### Siguiente trabajo recomendado
 
-Continuar con **HU Administrador 9–11**: políticas institucionales
-configurables, auditoría de cambios y restablecimiento de contraseñas. La
-estructura académica ya permite preparar periodos, grupos, asignaturas,
-docentes y matrículas; después conviene abordar el rol Directivo y la detección
-automática de riesgo, brechas que impiden acercar el sistema a un piloto.
 
 Para comprobar la compilación del frontend:
 
