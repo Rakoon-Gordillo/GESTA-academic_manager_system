@@ -1,0 +1,16 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Python: Django (GESTA)",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/GESTA/manage.py",
+      "args": [
+        "runserver"
+      ],
+      "django": true,
+      "cwd": "${workspaceFolder}/GESTA"
+    }
+  ]
+}

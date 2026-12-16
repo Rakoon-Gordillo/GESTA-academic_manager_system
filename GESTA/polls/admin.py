@@ -1,3 +1,48 @@
 from django.contrib import admin
 
-# Register your models here.
+from .models import (
+    Acudiente,
+    ActividadEvaluativa,
+    AlertaAcademica,
+    AlertaLectura,
+    Asignatura,
+    Calificacion,
+    Coordinador,
+    Curso,
+    DestinatarioMensaje,
+    DetalleAsistencia,
+    Docente,
+    Estudiante,
+    Grado,
+    Mensaje,
+    Notificacion,
+    NotificacionLectura,
+    Observacion,
+    PeriodoAcademico,
+    RegistroAsistencia,
+    Usuario,
+)
+
+
+admin.site.register([
+    Usuario,
+    Acudiente,
+    Docente,
+    Coordinador,
+    Grado,
+    Curso,
+    Estudiante,
+    Asignatura,
+    PeriodoAcademico,
+    ActividadEvaluativa,
+    Calificacion,
+    RegistroAsistencia,
+    DetalleAsistencia,
+    Observacion,
+    AlertaAcademica,
+    AlertaLectura,
+    Mensaje,
+    DestinatarioMensaje,
+    Notificacion,
+    NotificacionLectura,
+])
