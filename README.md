@@ -9,11 +9,14 @@ GESTA es una aplicación web para apoyar la gestión académica de una instituci
 - Integrante 3: Juan Sebastian Gordillo
 
 
-## Repositorio de referencia
+## Repositorios
+
+Repositorio del proyecto:
+
+- **Repositorio:** Gesta 
+- **URL:** https://github.com/Rakoon-Gordillo/Proyecto-Final---Ingesoft-II-GESTA-.git
 
 Este proyecto se basó en el siguiente repositorio:
-
-- **Repositorio:** Gesta Django
 - **URL:** https://github.com/Lemiusu/GESTA-DJANGO
 
 ## Ejecutar todo con Docker
